@@ -1,0 +1,279 @@
+replicaCount: 1
+
+image:
+  repository: gtsteffaniak/filebrowser
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: false
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+# Istio Gateway Configuration
+istio:
+  enabled: true
+  gateway:
+    create: true
+    # Use existing gateway instead of creating new one
+    existingGateway: ""  # e.g., "istio-system/main-gateway"
+    name: "filebrowser-gateway"
+    # Gateway selector - targets Istio ingress gateway pods
+    selector:
+      istio: ingressgateway
+    servers:
+      - port:
+          number: 80
+          name: http
+          protocol: HTTP
+        hosts:
+          - "files.example.com"
+        # HTTP to HTTPS redirect
+        tls:
+          httpsRedirect: true
+      - port:
+          number: 443
+          name: https
+          protocol: HTTPS
+        hosts:
+          - "files.example.com"
+        tls:
+          mode: SIMPLE
+          credentialName: "filebrowser-tls"  # Secret name in istio-system namespace
+  
+  virtualService:
+    # Custom match conditions
+    match: []
+    # - uri:
+    #     prefix: "/files"
+    
+    # Timeout for file uploads
+    timeout: 300s
+    
+    # Retry policy
+    retries:
+      attempts: 3
+      perTryTimeout: 30s
+      retryOn: "5xx,reset,connect-failure,refused-stream"
+    
+    # CORS policy
+    corsPolicy:
+      enabled: false
+      allowOrigins:
+        - exact: "https://example.com"
+      allowMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+      allowHeaders:
+        - "content-type"
+        - "authorization"
+      maxAge: "24h"
+  
+  destinationRule:
+    enabled: true
+    trafficPolicy:
+      connectionPool:
+        tcp:
+          maxConnections: 100
+        http:
+          http1MaxPendingRequests: 100
+          http2MaxRequests: 1000
+          maxRequestsPerConnection: 2
+      loadBalancer:
+        simple: LEAST_CONN
+      outlierDetection:
+        consecutiveErrors: 5
+        interval: 30s
+        baseEjectionTime: 30s
+        maxEjectionPercent: 50
+
+# Legacy Ingress (disabled when Istio is enabled)
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"  # Allow large file uploads
+  hosts:
+    - host: files.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: filebrowser-tls
+      hosts:
+        - files.example.com
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+
+persistence:
+  enabled: true
+  storageClass: ""
+  
+  # Database storage
+  database:
+    accessMode: ReadWriteOnce
+    size: 1Gi
+  
+  # File storage - this is where your files will be stored
+  data:
+    accessMode: ReadWriteOnce
+    size: 100Gi
+  
+  # Optional: Additional sources
+  additionalSources: []
+  # - name: source2
+  #   existingClaim: my-existing-pvc
+  #   mountPath: /mnt/source2
+
+# Keycloak OIDC Configuration (assuming Keycloak is already deployed)
+keycloak:
+  enabled: true
+  url: "https://keycloak.example.com"
+  realm: "master"
+  clientId: "filebrowser-quantum"
+  clientSecret: ""  # Set via secret or override
+  # Optional: specific issuer URL path (e.g., for Authentik)
+  # issuerUrl: "https://keycloak.example.com/application/o/filebrowser/"
+  
+  # User identifier field from OIDC token
+  # Options: "preferred_username", "email", "username", "phone"
+  userIdentifier: "preferred_username"
+  
+  # Scopes to request
+  scopes: "email openid profile groups"
+  
+  # Optional: Admin group management
+  adminGroup: ""  # e.g., "admins" - users in this group become admins
+  groupsClaim: "groups"  # JSON field name to read groups from
+  
+  # Auto-create users on first login
+  createUser: true
+  
+  # Optional: Custom logout redirect
+  logoutRedirectUrl: ""
+  
+  # Only use for testing - disables TLS verification
+  disableVerifyTLS: false
+
+# FileBrowser Quantum Configuration
+filebrowser:
+  server:
+    port: 8080
+    baseURL: ""  # Set if behind proxy with subpath (e.g., "/files")
+    address: "0.0.0.0"
+    log: "stdout"
+  
+  # File sources configuration
+  sources:
+    - path: "/srv"
+      name: "files"
+      config:
+        defaultEnabled: true
+        defaultUserScope: "/"
+        createUserDir: false  # Set true to auto-create user directories
+        disableIndexing: false
+        # Optional: Exclude patterns
+        exclude:
+          fileNames: []
+          folderNames: []
+          fileEndsWith: []
+          folderEndsWith: []
+  
+  # Authentication configuration
+  auth:
+    # Admin credentials (only used if password auth is enabled)
+    adminUsername: "admin"
+    adminPassword: "admin"  # Change this!
+    
+    methods:
+      # Disable password auth if you want OIDC-only
+      password:
+        enabled: false
+        minLength: 8
+        signup: false
+      
+      # OIDC configuration
+      oidc:
+        enabled: true
+      
+      # Proxy auth (if needed)
+      proxy:
+        enabled: false
+        header: "Remote-User"
+        createUser: true
+      
+      # No auth (not recommended)
+      noauth: false
+  
+  # Frontend customization
+  frontend:
+    name: "FileBrowser Quantum"
+    disableDefaultLinks: false
+    disableUsedPercentage: false
+    disableNavButtons: false
+    
+    # Custom styling
+    styling:
+      lightBackground: "white"
+      darkBackground: "#141D24"
+      customCSS: ""  # Path to custom CSS file
+    
+    # External links in sidebar
+    externalLinks: []
+    # - text: "My Website"
+    #   title: "Visit my website"
+    #   url: "https://example.com"
+  
+  # Media integration (for video previews)
+  integrations:
+    media:
+      ffmpegPath: "/usr/bin"  # Path to ffmpeg/ffprobe
+
+# Environment variables (for secrets from external sources)
+env: []
+# - name: FB_AUTH_OIDC_CLIENT_SECRET
+#   valueFrom:
+#     secretKeyRef:
+#       name: external-secret
+#       key: oidc-secret
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

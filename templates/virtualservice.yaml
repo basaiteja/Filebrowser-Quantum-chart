@@ -1,0 +1,64 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "filebrowser-quantum.fullname" . }}
+  labels:
+    {{- include "filebrowser-quantum.labels" . | nindent 4 }}
+spec:
+  hosts:
+  {{- if .Values.istio.gateway.create }}
+  {{- range (index .Values.istio.gateway.servers 0).hosts }}
+  - {{ . | quote }}
+  {{- end }}
+  {{- else }}
+  - {{ (index .Values.istio.gateway.servers 0).hosts | first | quote }}
+  {{- end }}
+  gateways:
+  {{- if .Values.istio.gateway.existingGateway }}
+  - {{ .Values.istio.gateway.existingGateway }}
+  {{- else }}
+  - {{ .Values.istio.gateway.name | default (include "filebrowser-quantum.fullname" .) }}
+  {{- end }}
+  http:
+  - name: "filebrowser-routes"
+    {{- if .Values.istio.virtualService.match }}
+    match:
+    {{- toYaml .Values.istio.virtualService.match | nindent 4 }}
+    {{- else }}
+    match:
+    - uri:
+        prefix: "/"
+    {{- end }}
+    route:
+    - destination:
+        host: {{ include "filebrowser-quantum.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+        port:
+          number: {{ .Values.service.port }}
+    {{- if .Values.istio.virtualService.timeout }}
+    timeout: {{ .Values.istio.virtualService.timeout }}
+    {{- end }}
+    {{- if .Values.istio.virtualService.retries }}
+    retries:
+      {{- toYaml .Values.istio.virtualService.retries | nindent 6 }}
+    {{- end }}
+    {{- if .Values.istio.virtualService.corsPolicy.enabled }}
+    corsPolicy:
+      allowOrigins:
+      {{- range .Values.istio.virtualService.corsPolicy.allowOrigins }}
+      - {{- toYaml . | nindent 8 }}
+      {{- end }}
+      allowMethods:
+      {{- range .Values.istio.virtualService.corsPolicy.allowMethods }}
+      - {{ . }}
+      {{- end }}
+      allowHeaders:
+      {{- range .Values.istio.virtualService.corsPolicy.allowHeaders }}
+      - {{ . }}
+      {{- end }}
+      {{- if .Values.istio.virtualService.corsPolicy.maxAge }}
+      maxAge: {{ .Values.istio.virtualService.corsPolicy.maxAge }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+

@@ -1,0 +1,34 @@
+{{- if and .Values.istio.enabled .Values.istio.gateway.create }}
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: {{ .Values.istio.gateway.name | default (include "filebrowser-quantum.fullname" .) }}
+  labels:
+    {{- include "filebrowser-quantum.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- toYaml .Values.istio.gateway.selector | nindent 4 }}
+  servers:
+  {{- range .Values.istio.gateway.servers }}
+  - port:
+      number: {{ .port.number }}
+      name: {{ .port.name }}
+      protocol: {{ .port.protocol }}
+    hosts:
+    {{- range .hosts }}
+    - {{ . | quote }}
+    {{- end }}
+    {{- if .tls }}
+    tls:
+      {{- if .tls.httpsRedirect }}
+      httpsRedirect: {{ .tls.httpsRedirect }}
+      {{- end }}
+      {{- if .tls.mode }}
+      mode: {{ .tls.mode }}
+      {{- end }}
+      {{- if .tls.credentialName }}
+      credentialName: {{ .tls.credentialName }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}

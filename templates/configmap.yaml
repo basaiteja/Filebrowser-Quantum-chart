@@ -1,0 +1,143 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "filebrowser-quantum.fullname" . }}
+  labels:
+    {{- include "filebrowser-quantum.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    server:
+      port: {{ .Values.filebrowser.server.port }}
+      {{- if .Values.filebrowser.server.baseURL }}
+      baseURL: {{ .Values.filebrowser.server.baseURL | quote }}
+      {{- end }}
+      address: {{ .Values.filebrowser.server.address | quote }}
+      log: {{ .Values.filebrowser.server.log | quote }}
+    
+    sources:
+    {{- range .Values.filebrowser.sources }}
+    - path: {{ .path | quote }}
+      {{- if .name }}
+      name: {{ .name | quote }}
+      {{- end }}
+      {{- if .config }}
+      config:
+        {{- if hasKey .config "defaultEnabled" }}
+        defaultEnabled: {{ .config.defaultEnabled }}
+        {{- end }}
+        {{- if .config.defaultUserScope }}
+        defaultUserScope: {{ .config.defaultUserScope | quote }}
+        {{- end }}
+        {{- if hasKey .config "createUserDir" }}
+        createUserDir: {{ .config.createUserDir }}
+        {{- end }}
+        {{- if hasKey .config "disableIndexing" }}
+        disableIndexing: {{ .config.disableIndexing }}
+        {{- end }}
+        {{- if .config.exclude }}
+        exclude:
+          {{- if .config.exclude.fileNames }}
+          fileNames:
+          {{- range .config.exclude.fileNames }}
+          - {{ . | quote }}
+          {{- end }}
+          {{- end }}
+          {{- if .config.exclude.folderNames }}
+          folderNames:
+          {{- range .config.exclude.folderNames }}
+          - {{ . | quote }}
+          {{- end }}
+          {{- end }}
+          {{- if .config.exclude.fileEndsWith }}
+          fileEndsWith:
+          {{- range .config.exclude.fileEndsWith }}
+          - {{ . | quote }}
+          {{- end }}
+          {{- end }}
+          {{- if .config.exclude.folderEndsWith }}
+          folderEndsWith:
+          {{- range .config.exclude.folderEndsWith }}
+          - {{ . | quote }}
+          {{- end }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    
+    auth:
+      {{- if and .Values.filebrowser.auth.methods.password.enabled }}
+      adminUsername: {{ .Values.filebrowser.auth.adminUsername | quote }}
+      adminPassword: ${ADMIN_PASSWORD}
+      {{- end }}
+      methods:
+        noauth: {{ .Values.filebrowser.auth.methods.noauth }}
+        password:
+          enabled: {{ .Values.filebrowser.auth.methods.password.enabled }}
+          {{- if .Values.filebrowser.auth.methods.password.enabled }}
+          minLength: {{ .Values.filebrowser.auth.methods.password.minLength }}
+          signup: {{ .Values.filebrowser.auth.methods.password.signup }}
+          {{- end }}
+        {{- if .Values.keycloak.enabled }}
+        oidc:
+          enabled: {{ .Values.filebrowser.auth.methods.oidc.enabled }}
+          clientId: {{ .Values.keycloak.clientId | quote }}
+          clientSecret: ${OIDC_CLIENT_SECRET}
+          {{- if .Values.keycloak.issuerUrl }}
+          issuerUrl: {{ .Values.keycloak.issuerUrl | quote }}
+          {{- else }}
+          issuerUrl: {{ printf "%s/realms/%s" .Values.keycloak.url .Values.keycloak.realm | quote }}
+          {{- end }}
+          scopes: {{ .Values.keycloak.scopes | quote }}
+          userIdentifier: {{ .Values.keycloak.userIdentifier | quote }}
+          disableVerifyTLS: {{ .Values.keycloak.disableVerifyTLS }}
+          {{- if .Values.keycloak.logoutRedirectUrl }}
+          logoutRedirectUrl: {{ .Values.keycloak.logoutRedirectUrl | quote }}
+          {{- end }}
+          createUser: {{ .Values.keycloak.createUser }}
+          {{- if .Values.keycloak.adminGroup }}
+          adminGroup: {{ .Values.keycloak.adminGroup | quote }}
+          {{- end }}
+          groupsClaim: {{ .Values.keycloak.groupsClaim | quote }}
+        {{- end }}
+        proxy:
+          enabled: {{ .Values.filebrowser.auth.methods.proxy.enabled }}
+          {{- if .Values.filebrowser.auth.methods.proxy.enabled }}
+          header: {{ .Values.filebrowser.auth.methods.proxy.header | quote }}
+          createUser: {{ .Values.filebrowser.auth.methods.proxy.createUser }}
+          {{- end }}
+    
+    {{- if .Values.filebrowser.frontend }}
+    frontend:
+      {{- if .Values.filebrowser.frontend.name }}
+      name: {{ .Values.filebrowser.frontend.name | quote }}
+      {{- end }}
+      disableDefaultLinks: {{ .Values.filebrowser.frontend.disableDefaultLinks }}
+      disableUsedPercentage: {{ .Values.filebrowser.frontend.disableUsedPercentage }}
+      disableNavButtons: {{ .Values.filebrowser.frontend.disableNavButtons }}
+      {{- if .Values.filebrowser.frontend.externalLinks }}
+      externalLinks:
+      {{- range .Values.filebrowser.frontend.externalLinks }}
+      - text: {{ .text | quote }}
+        title: {{ .title | quote }}
+        url: {{ .url | quote }}
+      {{- end }}
+      {{- end }}
+      {{- if .Values.filebrowser.frontend.styling }}
+      styling:
+        {{- if .Values.filebrowser.frontend.styling.customCSS }}
+        customCSS: {{ .Values.filebrowser.frontend.styling.customCSS | quote }}
+        {{- end }}
+        {{- if .Values.filebrowser.frontend.styling.lightBackground }}
+        lightBackground: {{ .Values.filebrowser.frontend.styling.lightBackground | quote }}
+        {{- end }}
+        {{- if .Values.filebrowser.frontend.styling.darkBackground }}
+        darkBackground: {{ .Values.filebrowser.frontend.styling.darkBackground | quote }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    
+    {{- if .Values.filebrowser.integrations.media.ffmpegPath }}
+    integrations:
+      media:
+        ffmpegPath: {{ .Values.filebrowser.integrations.media.ffmpegPath | quote }}
+    {{- end }}
